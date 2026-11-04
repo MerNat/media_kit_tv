@@ -1026,6 +1026,19 @@ class MaterialTvSeekBarState extends State<MaterialTvSeekBar> {
   FocusNode focusNode = FocusNode();
   FocusNode focusNode2 = FocusNode();
 
+  /// Re-arms the controls' auto-hide timer. The arrow handler below
+  /// returns `handled`, so the parent `FocusScope.onKeyEvent` (the only
+  /// caller of `onEnter`) never sees a held Left/Right. Without this the
+  /// timer started at the last controls appearance fires mid-hold, the
+  /// controls unmount (seek bar and its focus nodes included), the next
+  /// repeat remounts them, and the Play/Pause `autofocus` steals focus
+  /// from the bar.
+  void _keepControlsVisible() {
+    context
+        .findAncestorStateOfType<_MaterialTvVideoControlsState>()
+        ?.onEnter();
+  }
+
   @override
   Widget build(BuildContext context) {
     return FocusableActionDetector(
@@ -1049,6 +1062,7 @@ class MaterialTvSeekBarState extends State<MaterialTvSeekBar> {
             if (event.logicalKey == LogicalKeyboardKey.arrowRight ||
                 event.logicalKey == LogicalKeyboardKey.arrowLeft) {
               _seekRepeatCount = 0;
+              _keepControlsVisible();
               return KeyEventResult.handled;
             }
           }
@@ -1056,6 +1070,7 @@ class MaterialTvSeekBarState extends State<MaterialTvSeekBar> {
           if (event is KeyDownEvent || event is KeyRepeatEvent) {
             if (event.logicalKey == LogicalKeyboardKey.arrowRight ||
                 event.logicalKey == LogicalKeyboardKey.arrowLeft) {
+              _keepControlsVisible();
               final direction =
                   event.logicalKey == LogicalKeyboardKey.arrowRight ? 1 : -1;
 
