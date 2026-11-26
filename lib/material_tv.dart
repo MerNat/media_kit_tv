@@ -790,11 +790,20 @@ class _MaterialTvVideoControlsState extends State<_MaterialTvVideoControls> {
                               Container(
                                 height: _theme(context).buttonBarHeight,
                                 margin: _theme(context).bottomButtonBarMargin,
-                                child: Row(
-                                  mainAxisSize: MainAxisSize.max,
-                                  mainAxisAlignment: MainAxisAlignment.start,
-                                  crossAxisAlignment: CrossAxisAlignment.center,
-                                  children: _theme(context).bottomButtonBar,
+                                // Left / Right stay inside this row. The
+                                // seek bar above is translated 16 px down
+                                // and overlaps the row, so the default
+                                // directional traversal treats it as the
+                                // nearest target to the right of Play.
+                                child: MaterialTvButtonBarTraversal(
+                                  onNavigate: onEnter,
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.max,
+                                    mainAxisAlignment: MainAxisAlignment.start,
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.center,
+                                    children: _theme(context).bottomButtonBar,
+                                  ),
                                 ),
                               ),
                           ],
@@ -861,6 +870,63 @@ class _MaterialTvVideoControlsState extends State<_MaterialTvVideoControls> {
           ),
         ),
       ),
+    );
+  }
+}
+
+// BUTTON BAR TRAVERSAL
+
+/// Keeps D-pad Left / Right inside one horizontal button bar.
+///
+/// Flutter's directional traversal picks the focusable that overlaps the
+/// focused button's horizontal band and is closest by centre. The seek bar
+/// is drawn overlapping the bottom button bar and spans the full width, so
+/// from a button on the left it beats the buttons on the far right, and
+/// once focused it consumes Left / Right as seek. Inside this widget Left /
+/// Right move to the previous / next focusable descendant in visual order
+/// and stop at the ends. Up / Down are left to the default traversal.
+class MaterialTvButtonBarTraversal extends StatelessWidget {
+  /// The button bar, typically a [Row].
+  final Widget child;
+
+  /// Called on every handled Left / Right press. The key is consumed here,
+  /// so ancestors that re-arm an auto-hide timer on key events never see it.
+  final VoidCallback? onNavigate;
+
+  const MaterialTvButtonBarTraversal({
+    super.key,
+    required this.child,
+    this.onNavigate,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Focus(
+      canRequestFocus: false,
+      skipTraversal: true,
+      onKeyEvent: (node, event) {
+        final key = event.logicalKey;
+        if (key != LogicalKeyboardKey.arrowLeft &&
+            key != LogicalKeyboardKey.arrowRight) {
+          return KeyEventResult.ignored;
+        }
+        final focused = FocusManager.instance.primaryFocus;
+        if (focused == null) return KeyEventResult.ignored;
+        final nodes = node.traversalDescendants.toList()
+          ..sort((a, b) => a.rect.center.dx.compareTo(b.rect.center.dx));
+        final index = nodes.indexOf(focused);
+        // Focus is not on one of this bar's buttons: not ours to handle.
+        if (index < 0) return KeyEventResult.ignored;
+        if (event is KeyUpEvent) return KeyEventResult.handled;
+        onNavigate?.call();
+        final next =
+            key == LogicalKeyboardKey.arrowRight ? index + 1 : index - 1;
+        if (next >= 0 && next < nodes.length) {
+          nodes[next].requestFocus();
+        }
+        return KeyEventResult.handled;
+      },
+      child: child,
     );
   }
 }
